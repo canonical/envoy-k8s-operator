@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, PropertyMock, patch
 import pytest
 from ops.testing import Harness
 
-from charm import IstioIngressCharm
+from charm import EnvoyIngressCharm
 
 # Example inputs for the test cases
 test_inputs = [
@@ -43,14 +43,14 @@ test_inputs = [
 
 @pytest.fixture()
 def harness():
-    harness = Harness(IstioIngressCharm)
-    harness.set_model_name("istio-system")
+    harness = Harness(EnvoyIngressCharm)
+    harness.set_model_name("envoy-system")
     yield harness
     harness.cleanup()
 
 
 @pytest.mark.parametrize("hostname, expected", test_inputs)
-def test_is_valid_hostname(hostname: str, expected: bool, harness: Harness[IstioIngressCharm]):
+def test_is_valid_hostname(hostname: str, expected: bool, harness: Harness[EnvoyIngressCharm]):
     """Test the _is_valid_hostname method with various hostname inputs."""
     harness.begin()
     charm = harness.charm
@@ -58,14 +58,15 @@ def test_is_valid_hostname(hostname: str, expected: bool, harness: Harness[Istio
     assert result == expected, f"Hostname {hostname}: expected {expected}, got {result}"
 
 
-def test_is_valid_gateway(harness: Harness[IstioIngressCharm]):
+def test_is_valid_gateway(harness: Harness[EnvoyIngressCharm]):
     harness.begin()
     charm = harness.charm
 
-    with patch.object(charm, "_get_gateway_resource_manager") as mock_krm, patch.object(
-        charm, "_construct_gateway"
-    ) as mock_construct_gateway, patch.object(charm, "_is_ready") as mock_is_ready:
-
+    with (
+        patch.object(charm, "_get_gateway_resource_manager") as mock_krm,
+        patch.object(charm, "_construct_gateway") as mock_construct_gateway,
+        patch.object(charm, "_is_ready") as mock_is_ready,
+    ):
         mock_krm.return_value.reconcile = MagicMock()
         mock_construct_gateway.return_value = MagicMock()
         mock_is_ready.return_value = True
@@ -87,17 +88,19 @@ def test_is_valid_gateway(harness: Harness[IstioIngressCharm]):
     ],
 )
 def test_external_hostname_config(
-    harness: Harness[IstioIngressCharm], external_hostname, expected_result
+    harness: Harness[EnvoyIngressCharm], external_hostname, expected_result
 ):
     harness.begin()
     charm = harness.charm
 
-    with patch.object(charm, "_get_gateway_resource_manager") as mock_krm, patch.object(
-        charm, "_construct_gateway"
-    ) as mock_construct_gateway, patch.object(charm, "_is_ready") as mock_is_ready, patch(
-        "charm.IstioIngressCharm._get_lb_external_address", new_callable=PropertyMock
-    ) as mock_get_lb_external_address:
-
+    with (
+        patch.object(charm, "_get_gateway_resource_manager") as mock_krm,
+        patch.object(charm, "_construct_gateway") as mock_construct_gateway,
+        patch.object(charm, "_is_ready") as mock_is_ready,
+        patch(
+            "charm.EnvoyIngressCharm._get_lb_external_address", new_callable=PropertyMock
+        ) as mock_get_lb_external_address,
+    ):
         mock_krm.return_value.reconcile = MagicMock()
         mock_construct_gateway.return_value = MagicMock()
         mock_is_ready.return_value = True
@@ -119,7 +122,7 @@ def test_external_hostname_config(
         assert charm._ingress_url == expected_result
 
 
-def test_external_hostname_config_cached(harness: Harness[IstioIngressCharm]):
+def test_external_hostname_config_cached(harness: Harness[EnvoyIngressCharm]):
     """Test that the external_hostname config is cached after the first access."""
     expected_external_host = "example.com"
     harness.update_config({"external_hostname": expected_external_host})
@@ -132,10 +135,11 @@ def test_external_hostname_config_cached(harness: Harness[IstioIngressCharm]):
 
     # Change the config and then access it again to confirm we get the cached value
     # We need mocks here because `harness.update_config()` fires a config-changed event
-    with patch.object(charm, "_get_gateway_resource_manager"), patch.object(
-        charm, "_construct_gateway"
-    ), patch.object(charm, "_is_ready"), patch(
-        "charm.IstioIngressCharm._get_lb_external_address", new_callable=PropertyMock
+    with (
+        patch.object(charm, "_get_gateway_resource_manager"),
+        patch.object(charm, "_construct_gateway"),
+        patch.object(charm, "_is_ready"),
+        patch("charm.EnvoyIngressCharm._get_lb_external_address", new_callable=PropertyMock),
     ):
         harness.set_leader(True)
         harness.update_config({"external_hostname": "new.com"})

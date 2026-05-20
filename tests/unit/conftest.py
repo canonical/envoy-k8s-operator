@@ -10,7 +10,7 @@ import scenario
 from charms.tempo_coordinator_k8s.v0 import charm_tracing
 from lightkube import Client
 
-from charm import IstioIngressCharm
+from charm import EnvoyIngressCharm
 
 
 @pytest.fixture(autouse=True)
@@ -28,15 +28,16 @@ def mock_lightkube_client():
                 with patch.object(Client, "patch"):
                     with patch.object(Client, "list"):
                         with patch.object(
-                            IstioIngressCharm, "_check_deployment_ready", return_value=True
+                            EnvoyIngressCharm, "_check_gateway_programmed", return_value=True
                         ):
                             yield
 
+
 @pytest.fixture()
-def istio_ingress_charm():
-    yield IstioIngressCharm
+def envoy_ingress_charm():
+    yield EnvoyIngressCharm
 
 
 @pytest.fixture()
-def istio_ingress_context(istio_ingress_charm):
-    yield scenario.Context(charm_type=istio_ingress_charm)
+def envoy_ingress_context(envoy_ingress_charm):
+    yield scenario.Context(charm_type=envoy_ingress_charm)

@@ -3,25 +3,8 @@
 
 """Tests for utils.py deduplication functions."""
 
-from lib.charms.istio_ingress_k8s.v0.istio_ingress_route import (
-    BackendRef as LibBackendRef,
-)
-from lib.charms.istio_ingress_k8s.v0.istio_ingress_route import (
-    HTTPPathMatch as LibHTTPPathMatch,
-)
-from lib.charms.istio_ingress_k8s.v0.istio_ingress_route import (
-    HTTPRoute as LibHTTPRoute,
-)
-from lib.charms.istio_ingress_k8s.v0.istio_ingress_route import (
-    HTTPRouteMatch as LibHTTPRouteMatch,
-)
-from lib.charms.istio_ingress_k8s.v0.istio_ingress_route import (
-    IstioIngressRouteConfig,
-    Listener,
-    ProtocolType,
-)
-from models import BackendRef, GRPCMethodMatch, GRPCRouteMatch, HTTPPathMatch, HTTPRouteMatch
-from utils import clear_conflicting_routes, deduplicate_grpc_routes, deduplicate_http_routes
+from models import BackendRef, HTTPPathMatch, HTTPRouteMatch
+from utils import clear_conflicting_routes, deduplicate_http_routes
 
 
 def test_deduplicate_http_routes_no_conflicts():
@@ -89,7 +72,7 @@ def test_deduplicate_http_routes_with_conflicts():
             "listener_protocol": "HTTP",
             "namespace": "model2",
             "source_app": "app2",
-            "source_relation": "istio-ingress-route",
+            "source_relation": "ingress",
             "matches": [HTTPRouteMatch(path=HTTPPathMatch(type="PathPrefix", value="/api"))],
             "backend_refs": [BackendRef(name="svc2", port=8080, namespace="model2")],
             "filters": [],
@@ -112,7 +95,7 @@ def test_deduplicate_http_routes_with_conflicts():
     # Conflict: app1 and app2 both want /api on HTTP:80
     assert len(apps_to_clear) > 0
     assert ("app1", "ingress") in apps_to_clear
-    assert ("app2", "istio-ingress-route") in apps_to_clear
+    assert ("app2", "ingress") in apps_to_clear
     assert ("app3", "ingress") not in apps_to_clear
 
     # Only route3 (/users) should remain
@@ -120,99 +103,8 @@ def test_deduplicate_http_routes_with_conflicts():
     assert valid_routes[0]["matches"][0].path.value == "/users"
 
 
-def test_deduplicate_grpc_routes_no_conflicts():
-    """Test gRPC route deduplication when no conflicts exist."""
-    all_grpc_routes = [
-        {
-            "name": "route1",
-            "listener_port": 9090,
-            "listener_protocol": "HTTP",
-            "namespace": "model1",
-            "source_app": "app1",
-            "source_relation": "istio-ingress-route",
-            "matches": [
-                GRPCRouteMatch(method=GRPCMethodMatch(service="UserService", method="GetUser"))
-            ],
-            "backend_refs": [BackendRef(name="grpc-svc1", port=9000, namespace="model1")],
-        },
-        {
-            "name": "route2",
-            "listener_port": 9090,
-            "listener_protocol": "HTTP",
-            "namespace": "model2",
-            "source_app": "app2",
-            "source_relation": "istio-ingress-route",
-            "matches": [
-                GRPCRouteMatch(method=GRPCMethodMatch(service="OrderService", method="GetOrder"))
-            ],
-            "backend_refs": [BackendRef(name="grpc-svc2", port=9000, namespace="model2")],
-        },
-    ]
-
-    valid_routes, apps_to_clear = deduplicate_grpc_routes(all_grpc_routes)
-
-    # No conflicts: different services
-    assert len(apps_to_clear) == 0
-    assert len(valid_routes) == 2
-
-
-def test_deduplicate_grpc_routes_with_conflicts():
-    """Test gRPC route deduplication when conflicts exist."""
-    all_grpc_routes = [
-        {
-            "name": "route1",
-            "listener_port": 9090,
-            "listener_protocol": "HTTP",
-            "namespace": "model1",
-            "source_app": "app1",
-            "source_relation": "istio-ingress-route",
-            "matches": [
-                GRPCRouteMatch(method=GRPCMethodMatch(service="UserService", method="GetUser"))
-            ],
-            "backend_refs": [BackendRef(name="grpc-svc1", port=9000, namespace="model1")],
-        },
-        {
-            "name": "route2",
-            "listener_port": 9090,
-            "listener_protocol": "HTTP",
-            "namespace": "model2",
-            "source_app": "app2",
-            "source_relation": "istio-ingress-route",
-            "matches": [
-                GRPCRouteMatch(method=GRPCMethodMatch(service="UserService", method="GetUser"))
-            ],
-            "backend_refs": [BackendRef(name="grpc-svc2", port=9000, namespace="model2")],
-        },
-        {
-            "name": "route3",
-            "listener_port": 9090,
-            "listener_protocol": "HTTP",
-            "namespace": "model3",
-            "source_app": "app3",
-            "source_relation": "istio-ingress-route",
-            "matches": [
-                GRPCRouteMatch(method=GRPCMethodMatch(service="OrderService", method="GetOrder"))
-            ],
-            "backend_refs": [BackendRef(name="grpc-svc3", port=9000, namespace="model3")],
-        },
-    ]
-
-    valid_routes, apps_to_clear = deduplicate_grpc_routes(all_grpc_routes)
-
-    # Conflict: app1 and app2 both want /UserService/GetUser on HTTP:9090
-    assert len(apps_to_clear) > 0
-    assert ("app1", "istio-ingress-route") in apps_to_clear
-    assert ("app2", "istio-ingress-route") in apps_to_clear
-    assert ("app3", "istio-ingress-route") not in apps_to_clear
-
-    # Only route3 (OrderService) should remain
-    assert len(valid_routes) == 1
-    assert valid_routes[0]["matches"][0].method.service == "OrderService"
-
-
 def test_clear_conflicting_routes():
     """Test clearing conflicting routes from original data structures."""
-    # Create sample data structures
     application_route_data = {
         ("app1", "ingress"): {
             "handler": None,
@@ -224,59 +116,9 @@ def test_clear_conflicting_routes():
         },
     }
 
-    http_listener = Listener(port=8080, protocol=ProtocolType.HTTP)
-    istio_ingress_route_configs = {
-        ("app3", "istio-ingress-route"): {
-            "handler": None,
-            "config": IstioIngressRouteConfig(
-                model="model3",
-                listeners=[http_listener],
-                http_routes=[
-                    LibHTTPRoute(
-                        name="conflicting-route",
-                        listener=http_listener,
-                        backends=[LibBackendRef(service="svc3", port=80)],
-                        matches=[
-                            LibHTTPRouteMatch(
-                                path=LibHTTPPathMatch(type="PathPrefix", value="/api")
-                            )
-                        ],
-                    )
-                ],
-                grpc_routes=[],
-            ),
-        },
-        ("app4", "istio-ingress-route"): {
-            "handler": None,
-            "config": IstioIngressRouteConfig(
-                model="model4",
-                listeners=[http_listener],
-                http_routes=[
-                    LibHTTPRoute(
-                        name="ok-route",
-                        listener=http_listener,
-                        backends=[LibBackendRef(service="svc4", port=80)],
-                        matches=[
-                            LibHTTPRouteMatch(
-                                path=LibHTTPPathMatch(type="PathPrefix", value="/admin")
-                            )
-                        ],
-                    )
-                ],
-                grpc_routes=[],
-            ),
-        },
-    }
+    apps_to_clear = {("app1", "ingress")}
 
-    # Apps to clear due to conflicts
-    apps_to_clear = {("app1", "ingress"), ("app3", "istio-ingress-route")}
+    clear_conflicting_routes(application_route_data, apps_to_clear)
 
-    # Clear the conflicting routes
-    clear_conflicting_routes(application_route_data, istio_ingress_route_configs, apps_to_clear)
-
-    # Verify clearing
     assert len(application_route_data[("app1", "ingress")]["routes"]) == 0
     assert len(application_route_data[("app2", "ingress")]["routes"]) == 1
-
-    assert len(istio_ingress_route_configs[("app3", "istio-ingress-route")]["config"].http_routes) == 0
-    assert len(istio_ingress_route_configs[("app4", "istio-ingress-route")]["config"].http_routes) == 1

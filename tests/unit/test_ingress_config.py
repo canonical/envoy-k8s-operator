@@ -42,8 +42,8 @@ def harness():
 def test_config_changed(harness: Harness[MockRequirerCharm]):
     harness.set_leader(True)
     harness.add_network("10.0.0.10")
-    relation_id = harness.add_relation("ingress", "istio-ingress")
-    harness.add_relation_unit(relation_id, "istio-ingress/0")
+    relation_id = harness.add_relation("ingress", "envoy-ingress")
+    harness.add_relation_unit(relation_id, "envoy-ingress/0")
 
     req_app_data = harness.get_relation_data(relation_id, "test-requirer")
     req_unit_data = harness.get_relation_data(relation_id, "test-requirer/0")
